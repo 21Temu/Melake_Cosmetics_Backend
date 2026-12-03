@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
+from datetime import timedelta
 import uuid
 
 class Category(models.Model):
@@ -79,10 +80,56 @@ class Payment(models.Model):
     address = models.TextField()
     phone_number = models.CharField(max_length=15)
     status = models.CharField(max_length=20, default='completed')  
+    transaction_ref = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     
     def __str__(self):
         return f"Payment {self.payment_id} - {self.user.username}"
+
+class ChapaTransaction(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        PAID = 'paid', 'Paid'
+        FAILED = 'failed', 'Failed'
+        NEEDS_REVIEW = 'needs_review', 'Needs review'
+
+    tx_ref = models.CharField(max_length=100, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='chapa_transactions')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=3, default='ETB')
+    name = models.CharField(max_length=200)
+    email = models.EmailField()
+    phone_number = models.CharField(max_length=15)
+    address = models.TextField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    checkout_url = models.URLField(blank=True, default='')
+    provider_reference = models.CharField(max_length=100, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f'Chapa transaction {self.tx_ref} - {self.user.username}'
+
+class ChapaTransactionItem(models.Model):
+    transaction = models.ForeignKey(
+        ChapaTransaction,
+        on_delete=models.CASCADE,
+        related_name='items',
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.SET_NULL,
+        related_name='chapa_transaction_items',
+        null=True,
+        blank=True,
+    )
+    product_name = models.CharField(max_length=200)
+    quantity = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    cart_id = models.IntegerField(null=True, blank=True)
+
+    def __str__(self):
+        return f'{self.product_name} × {self.quantity} ({self.transaction.tx_ref})'
 
 class Order(models.Model):
     order_id = models.AutoField(primary_key=True)
@@ -133,3 +180,32 @@ class UserProfile(models.Model):
     
     def __str__(self):
         return self.full_name
+
+class StoreConfiguration(models.Model):
+    maintenance_mode = models.BooleanField(default=False)
+    maintenance_message = models.TextField(
+        default='Our store is temporarily closed for maintenance. Please check back soon.'
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return 'Store configuration'
+
+class UserDeletion(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='deletion')
+    deleted_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='deleted_accounts',
+    )
+    deleted_at = models.DateTimeField(default=timezone.now)
+    was_active = models.BooleanField(default=True)
+
+    @property
+    def restore_until(self):
+        return self.deleted_at + timedelta(days=7)
+
+    def __str__(self):
+        return f'Deleted account {self.user.username}'

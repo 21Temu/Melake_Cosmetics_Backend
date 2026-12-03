@@ -5,7 +5,7 @@ from django.conf.urls.static import static
 from api.views import admin_dashboard
 
 urlpatterns = [
-     path('', admin_dashboard, name='admin_dashboard'),
+    path('', admin_dashboard, name='admin_dashboard'),
     path('admin/', admin.site.urls),
     path('api/', include('api.urls')),
 ]

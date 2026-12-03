@@ -1,22 +1,23 @@
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env')
 
 # ========== SECURITY - READ FROM ENVIRONMENT VARIABLES ==========
 # Get secret key from environment variable (for production security)
 SECRET_KEY = os.environ.get('SECRET_KEY', 'UEr0xXhiz7hhzNvIFX3elRWfKPp-l-w0OlvaYecvb-vG8EV8AKs4gmDrsnFD3bNNJuM')
 
-# Get debug mode from environment variable (False in production)
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
+# Debug mode is enabled for local development unless explicitly disabled.
+DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
 
-# Get allowed hosts from environment variable (for production)
+# Allow every local host in development; override with ALLOWED_HOSTS in deployment.
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '*').split(',')
 
 # ========== END SECURITY ==========
 
 INSTALLED_APPS = [
-    'jazzmin',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -27,49 +28,25 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',
     'corsheaders',
     'api',
-    # ========== ADDED FOR PRODUCTION ==========
-    'whitenoise.runserver_nostatic',  # For serving static files in production
-    # ========== END ADDED ==========
 ]
 
-JAZZMIN_SETTINGS = {
-    "site_title": "Melake Mihiret Admin",
-    "site_header": "Melake Mihiret",
-    "site_brand": "Melake Mihiret Cosmetics",
-    "welcome_sign": "Welcome to Melake Mihiret Admin Panel",
-    "copyright": "Melake Mihiret",
-    "search_model": ["auth.User", "api.Product"],
-    "show_sidebar": True,
-    "navigation_expanded": True,
-    "icons": {
-        "auth": "fas fa-users",
-        "auth.user": "fas fa-user",
-        "auth.Group": "fas fa-users",
-        "api.Product": "fas fa-box",
-        "api.Order": "fas fa-shopping-cart",
-        "api.Category": "fas fa-tags",
-        "api.Message": "fas fa-envelope",
-    },
-    "top_menu": [
-        {"name": "Dashboard", "url": "admin:index", "icon": "fas fa-tachometer-alt"},
-        {"name": "Products", "url": "admin:api_product_changelist", "icon": "fas fa-box"},
-        {"name": "Orders", "url": "admin:api_order_changelist", "icon": "fas fa-shopping-cart"},
-    ],
-}
-
-# ========== MIDDLEWARE - ADDED WHITENOISE FOR STATIC FILES ==========
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',  # ADDED: For serving static files in production
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'api.middleware.StoreMaintenanceMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
-# ========== END MIDDLEWARE ==========
+
+# WhiteNoise serves collected static files in production; Django's runserver
+# serves static files directly during development.
+if not DEBUG:
+    INSTALLED_APPS.append('whitenoise.runserver_nostatic')
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
 
 ROOT_URLCONF = 'ecommerce_backend.urls'
 
@@ -91,24 +68,29 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'ecommerce_backend.wsgi.application'
 
-# ========== DATABASE - SUPPORTS BOTH SQLITE AND POSTGRESQL ==========
-# Check if we have a DATABASE_URL (for production) or use SQLite (for development)
-import dj_database_url
+# ========== DATABASE - SQLITE BY DEFAULT, DATABASE_URL WHEN OPTED IN ==========
+USE_SQLITE = os.environ.get('USE_SQLITE', 'True').lower() == 'true'
 
-if os.environ.get('DATABASE_URL'):
-    DATABASES = {
-        'default': dj_database_url.config(
-            default=os.environ.get('DATABASE_URL'),
-            conn_max_age=600,
-            ssl_require=not DEBUG  # Require SSL in production
-        )
-    }
-else:
+if USE_SQLITE:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db.sqlite3',
         }
+    }
+else:
+    import dj_database_url
+
+    database_url = os.environ.get('DATABASE_URL')
+    if not database_url:
+        raise ValueError('DATABASE_URL must be set when USE_SQLITE is False.')
+
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=database_url,
+            conn_max_age=600,
+            ssl_require=not DEBUG
+        )
     }
 # ========== END DATABASE ==========
 
@@ -132,10 +114,13 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-# ========== STATIC & MEDIA FILES - CONFIGURED FOR PRODUCTION ==========
+# ========== STATIC & MEDIA FILES ==========
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')  # ADDED: Where collectstatic puts files
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'  # ADDED: For efficient static file serving
+if DEBUG:
+    STATICFILES_STORAGE = 'django.contrib.staticfiles.storage.StaticFilesStorage'
+else:
+    STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
@@ -144,8 +129,11 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ========== CORS - READ FROM ENVIRONMENT VARIABLES ==========
-# Get CORS allowed origins from environment variable (for production)
-CORS_ALLOWED_ORIGINS = os.environ.get('CORS_ALLOWED_ORIGINS', 'https://melakeshop.vercel.app').split(',')
+# Allow the local Vite server in development; override for deployment.
+CORS_ALLOWED_ORIGINS = os.environ.get(
+    'CORS_ALLOWED_ORIGINS',
+    'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173',
+).split(',')
 CORS_ALLOW_CREDENTIALS = True
 
 # In development, allow all origins
@@ -156,8 +144,15 @@ else:
 # ========== END CORS ==========
 
 # ========== CSRF TRUSTED ORIGINS - READ FROM ENVIRONMENT ==========
-CSRF_TRUSTED_ORIGINS = os.environ.get('CSRF_TRUSTED_ORIGINS', 'https://melakeshop.vercel.app').split(',')
+CSRF_TRUSTED_ORIGINS = os.environ.get(
+    'CSRF_TRUSTED_ORIGINS',
+    'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173',
+).split(',')
 # ========== END CSRF ==========
+
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
+CHAPA_SECRET_KEY = os.environ.get('CHAPA_SECRET_KEY', '')
+CHAPA_CALLBACK_URL = os.environ.get('CHAPA_CALLBACK_URL', '')
 
 # ========== REST FRAMEWORK SETTINGS ==========
 REST_FRAMEWORK = {
@@ -168,7 +163,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'DEFAULT_PAGINATION_CLASS': 'api.pagination.FlexiblePageNumberPagination',
     'PAGE_SIZE': 10,
 }
 # ========== END REST FRAMEWORK ==========

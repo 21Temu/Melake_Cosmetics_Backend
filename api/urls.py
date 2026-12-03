@@ -14,6 +14,23 @@ router.register(r'banks', views.BankViewSet)
 router.register(r'messages', views.MessageViewSet)
 
 urlpatterns = [
+    path(
+        'payments/chapa/initialize/',
+        views.ChapaPaymentInitializeView.as_view(),
+        name='chapa-initialize',
+    ),
+    path(
+        'payments/chapa/verify/',
+        views.ChapaPaymentVerifyView.as_view(),
+        name='chapa-verify',
+    ),
+    path(
+        'payments/chapa/callback/',
+        views.ChapaPaymentCallbackView.as_view(),
+        name='chapa-callback',
+    ),
     path('', include(router.urls)),
+    path('admin/dashboard/', views.AdminDashboardView.as_view(), name='admin-dashboard'),
+    path('system/status/', views.SystemStatusView.as_view(), name='system-status'),
     path('auth/', include('rest_framework.urls')),
 ]
