@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
+load_dotenv(BASE_DIR.parent / '.env.local')
 
 # ========== SECURITY - READ FROM ENVIRONMENT VARIABLES ==========
 # Get secret key from environment variable (for production security)
@@ -68,7 +69,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'ecommerce_backend.wsgi.application'
 
-# ========== DATABASE - SQLITE BY DEFAULT, DATABASE_URL WHEN OPTED IN ==========
+# ========== DATABASE - SQLITE LOCALLY, DATABASE_URL WHEN OPTED IN ==========
 USE_SQLITE = os.environ.get('USE_SQLITE', 'True').lower() == 'true'
 
 if USE_SQLITE:
@@ -89,7 +90,7 @@ else:
         'default': dj_database_url.config(
             default=database_url,
             conn_max_age=600,
-            ssl_require=not DEBUG
+            ssl_require=True,
         )
     }
 # ========== END DATABASE ==========
@@ -153,6 +154,20 @@ CSRF_TRUSTED_ORIGINS = os.environ.get(
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
 CHAPA_SECRET_KEY = os.environ.get('CHAPA_SECRET_KEY', '')
 CHAPA_CALLBACK_URL = os.environ.get('CHAPA_CALLBACK_URL', '')
+GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
+GROQ_MODEL = os.environ.get('GROQ_MODEL', 'openai/gpt-oss-120b')
+NEON_REALTIME_URL = os.environ.get('NEON_REALTIME_URL', '')
+PRODUCT_LIVE_SECRET = os.environ.get('PRODUCT_LIVE_SECRET', '')
+NEON_BRANCH_ID = os.environ.get('NEON_BRANCH_ID', '')
+NEON_FUNCTION_HOST_SUFFIX = os.environ.get('NEON_FUNCTION_HOST_SUFFIX', '')
+NEON_PRODUCT_LIVE_FUNCTION_URL = os.environ.get(
+    'NEON_PRODUCT_LIVE_FUNCTION_URL',
+    (
+        f'https://{NEON_BRANCH_ID}-prodquery{NEON_FUNCTION_HOST_SUFFIX}'
+        if NEON_BRANCH_ID and NEON_FUNCTION_HOST_SUFFIX
+        else ''
+    ),
+)
 
 # ========== REST FRAMEWORK SETTINGS ==========
 REST_FRAMEWORK = {
@@ -165,6 +180,10 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_PAGINATION_CLASS': 'api.pagination.FlexiblePageNumberPagination',
     'PAGE_SIZE': 10,
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '10/minute',
+        'user': '30/minute',
+    },
 }
 # ========== END REST FRAMEWORK ==========
 

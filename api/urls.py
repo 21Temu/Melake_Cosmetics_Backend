@@ -15,6 +15,11 @@ router.register(r'messages', views.MessageViewSet)
 
 urlpatterns = [
     path(
+        'assistant/chat/',
+        views.GroqAssistantView.as_view(),
+        name='groq-assistant',
+    ),
+    path(
         'payments/chapa/initialize/',
         views.ChapaPaymentInitializeView.as_view(),
         name='chapa-initialize',

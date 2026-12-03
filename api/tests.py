@@ -1,6 +1,7 @@
 from django.contrib.auth.models import User
 from datetime import timedelta
 from django.test import override_settings
+import requests
 from unittest.mock import patch
 from rest_framework.test import APITestCase
 from django.utils import timezone
@@ -30,6 +31,75 @@ class AdminDashboardApiTests(APITestCase):
             email='customer@example.com',
             password='test-password-123',
         )
+
+    @override_settings(GROQ_API_KEY='')
+    @patch('api.views.requests.post')
+    def test_groq_assistant_requires_server_api_key(self, mock_post):
+        response = self.client.post('/api/assistant/chat/', {
+            'messages': [{'role': 'user', 'content': 'Do you sell skincare?'}],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn('GROQ_API_KEY', response.data['detail'])
+        mock_post.assert_not_called()
+
+    @override_settings(
+        GROQ_API_KEY='groq-test-secret',
+        GROQ_MODEL='openai/gpt-oss-120b',
+    )
+    @patch('api.views.requests.post')
+    def test_groq_assistant_uses_public_catalog_without_customer_data(self, mock_post):
+        category = Category.objects.create(name='Skincare')
+        Product.objects.create(
+            product_name='Daily cream',
+            description='A gentle moisturizer.',
+            price='25.00',
+            stock=3,
+            category=category,
+        )
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {
+            'choices': [{'message': {'content': 'Yes, we have Daily cream.'}}],
+        }
+
+        response = self.client.post('/api/assistant/chat/', {
+            'messages': [{'role': 'user', 'content': 'Do you sell moisturizer?'}],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['reply'], 'Yes, we have Daily cream.')
+        request_payload = mock_post.call_args.kwargs
+        self.assertEqual(
+            request_payload['headers']['Authorization'],
+            'Bearer groq-test-secret',
+        )
+        system_prompt = request_payload['json']['messages'][0]['content']
+        self.assertIn('Daily cream', system_prompt)
+        self.assertIn('25.00', system_prompt)
+        self.assertNotIn(self.customer.email, system_prompt)
+        self.assertEqual(request_payload['json']['model'], 'openai/gpt-oss-120b')
+        self.assertEqual(request_payload['json']['max_completion_tokens'], 500)
+        self.assertEqual(request_payload['json']['reasoning_effort'], 'medium')
+
+    @override_settings(GROQ_API_KEY='groq-test-secret')
+    @patch('api.views.requests.post')
+    def test_groq_assistant_reports_provider_auth_failure_safely(self, mock_post):
+        provider_response = mock_post.return_value
+        provider_response.status_code = 401
+        provider_response.json.return_value = {
+            'error': {'code': 'invalid_api_key', 'message': 'Invalid API key'},
+        }
+        provider_response.raise_for_status.side_effect = requests.HTTPError(
+            response=provider_response,
+        )
+
+        response = self.client.post('/api/assistant/chat/', {
+            'messages': [{'role': 'user', 'content': 'Help me choose a product.'}],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn('Verify GROQ_API_KEY', response.data['detail'])
+        self.assertNotIn('groq-test-secret', response.data['detail'])
 
     @override_settings(DEBUG=True, CHAPA_SECRET_KEY='public-key-placeholder')
     @patch('api.views.requests.post')
@@ -98,6 +168,46 @@ class AdminDashboardApiTests(APITestCase):
         self.assertEqual(response.data['price'], '30.00')
 
         self.assertEqual(self.client.delete(f'/api/products/{product_id}/').status_code, 204)
+
+    @override_settings(
+        NEON_PRODUCT_LIVE_FUNCTION_URL='https://branch-prodquery.example.neon.tech',
+        PRODUCT_LIVE_SECRET='backend-test-secret',
+        NEON_REALTIME_URL='wss://realtime.example.neon.tech',
+    )
+    @patch('api.views.requests.post')
+    def test_public_product_live_query_uses_server_secret(self, mock_post):
+        category = Category.objects.create(name='Skincare')
+        product = Product.objects.create(
+            product_name='Daily cream',
+            description='A test product.',
+            price='25.00',
+            stock=10,
+            category=category,
+        )
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.is_redirect = False
+        mock_post.return_value.json.return_value = {
+            'capability': 'sealed-test-capability',
+            'expiresAt': 1_900_000_000_000,
+        }
+
+        response = self.client.post(
+            f'/api/products/{product.product_id}/live-query/',
+            {},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['query']['capability'], 'sealed-test-capability')
+        self.assertEqual(response.data['realtime_url'], 'wss://realtime.example.neon.tech')
+        self.assertEqual(
+            mock_post.call_args.kwargs['headers']['X-Secret'],
+            'backend-test-secret',
+        )
+        self.assertEqual(
+            mock_post.call_args.kwargs['json'],
+            {'productId': product.product_id},
+        )
 
     def test_superuser_login_identifies_dashboard_role(self):
         response = self.client.post('/api/users/login/', {
