@@ -129,12 +129,17 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+
 # ========== CORS - READ FROM ENVIRONMENT VARIABLES ==========
-# Allow the local Vite server in development; override for deployment.
 CORS_ALLOWED_ORIGINS = os.environ.get(
     'CORS_ALLOWED_ORIGINS',
-    'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173',
+    'http://localhost:3000,'
+    'http://127.0.0.1:3000,'
+    'http://localhost:5173,'
+    'http://127.0.0.1:5173,'
+    'https://melakeshop.vercel.app',
 ).split(',')
+
 CORS_ALLOW_CREDENTIALS = True
 
 # In development, allow all origins
@@ -143,6 +148,7 @@ if DEBUG:
 else:
     CORS_ALLOW_ALL_ORIGINS = False
 # ========== END CORS ==========
+
 
 # ========== CSRF TRUSTED ORIGINS - READ FROM ENVIRONMENT ==========
 CSRF_TRUSTED_ORIGINS = os.environ.get(
