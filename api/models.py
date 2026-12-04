@@ -68,6 +68,10 @@ class Cart(models.Model):
         unique_together = ('user', 'product', 'status')
 
 class Payment(models.Model):
+    class Method(models.TextChoices):
+        BANK_TRANSFER = 'bank_transfer', 'Bank transfer'
+        CHAPA = 'chapa', 'Chapa'
+
     payment_id = models.AutoField(primary_key=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     product = models.ForeignKey(Product, on_delete=models.CASCADE)
@@ -79,6 +83,12 @@ class Payment(models.Model):
     quantity = models.IntegerField()
     address = models.TextField()
     phone_number = models.CharField(max_length=15)
+    payment_method = models.CharField(
+        max_length=20,
+        choices=Method.choices,
+        default=Method.BANK_TRANSFER,
+    )
+    bank_name = models.CharField(max_length=100, blank=True, default='')
     status = models.CharField(max_length=20, default='completed')  
     transaction_ref = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)

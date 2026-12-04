@@ -634,6 +634,31 @@ class PaymentViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         return Payment.objects.filter(user=self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        bank_id = request.data.get('bank_id')
+        try:
+            bank = Bank.objects.get(pk=bank_id)
+        except (Bank.DoesNotExist, TypeError, ValueError):
+            return Response(
+                {'bank_id': 'Choose a valid bank for this transfer.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = request.data.copy()
+        data.pop('bank_id', None)
+        data['user'] = request.user.pk
+        data['payment_method'] = Payment.Method.BANK_TRANSFER
+        data['bank_name'] = bank.bank_name
+        serializer = self.get_serializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        headers = self.get_success_headers(serializer.data)
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+            headers=headers,
+        )
     
     queryset = Payment.objects.none()
 
@@ -1057,6 +1082,7 @@ def _complete_chapa_payment(chapa_transaction, provider_data):
                 phone_number=locked_transaction.phone_number,
                 status='completed',
                 transaction_ref=locked_transaction.tx_ref,
+                payment_method=Payment.Method.CHAPA,
             )
             orders.append(Order.objects.create(
                 user=locked_transaction.user,

@@ -6,6 +6,7 @@ from unittest.mock import patch
 from rest_framework.test import APITestCase
 from django.utils import timezone
 from .models import (
+    Bank,
     Cart,
     Category,
     ChapaTransaction,
@@ -128,6 +129,53 @@ class AdminDashboardApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('sales', response.data)
         self.assertIn('order_statuses', response.data)
+
+    def test_bank_transfer_payment_records_selected_bank(self):
+        bank = Bank.objects.create(
+            bank_name='Dashen Bank',
+            account_number='00123456789',
+        )
+        category = Category.objects.create(name='Care')
+        product = Product.objects.create(
+            product_name='Daily cream',
+            description='Test item',
+            price='25.00',
+            stock=8,
+            category=category,
+        )
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.post('/api/payments/', {
+            'bank_id': bank.pk,
+            'user': self.customer.pk,
+            'product': product.pk,
+            'product_name': product.product_name,
+            'name': 'Customer One',
+            'amount': '25.00',
+            'quantity': 1,
+            'address': 'Test delivery address',
+            'phone_number': '0912345678',
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        payment = Payment.objects.get(pk=response.data['payment_id'])
+        self.assertEqual(payment.payment_method, Payment.Method.BANK_TRANSFER)
+        self.assertEqual(payment.bank_name, bank.bank_name)
+        order = Order.objects.create(
+            user=self.customer,
+            product=product,
+            payment=payment,
+            product_name=product.product_name,
+            name='Customer One',
+            amount='25.00',
+            quantity=1,
+            address='Test delivery address',
+            phone_number='0912345678',
+        )
+        order_response = self.client.get(f'/api/orders/{order.pk}/')
+        self.assertEqual(order_response.status_code, 200)
+        self.assertEqual(order_response.data['payment_method'], Payment.Method.BANK_TRANSFER)
+        self.assertEqual(order_response.data['bank_name'], bank.bank_name)
 
     def test_store_management_writes_require_superuser(self):
         self.client.force_authenticate(self.customer)
@@ -606,8 +654,14 @@ class AdminDashboardApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['status'], 'paid')
         self.assertEqual(Order.objects.filter(payment__transaction_ref=chapa_transaction.tx_ref).count(), 1)
+        chapa_order = response.data['orders'][0]
+        self.assertEqual(chapa_order['payment_method'], Payment.Method.CHAPA)
+        self.assertEqual(chapa_order['bank_name'], '')
+        self.assertEqual(chapa_order['payment_display_image'], '/static/api/chapa-payment.svg')
         payment = Payment.objects.get(transaction_ref=chapa_transaction.tx_ref)
         self.assertEqual(payment.amount, 50)
+        self.assertEqual(payment.payment_method, Payment.Method.CHAPA)
+        self.assertEqual(payment.bank_name, '')
         product.refresh_from_db()
         self.assertEqual(product.stock, 6)
         self.assertFalse(Cart.objects.filter(pk=cart_item.pk).exists())

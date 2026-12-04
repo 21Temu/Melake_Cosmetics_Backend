@@ -70,7 +70,10 @@ TEMPLATES = [
 WSGI_APPLICATION = 'ecommerce_backend.wsgi.application'
 
 # ========== DATABASE - SQLITE LOCALLY, DATABASE_URL WHEN OPTED IN ==========
-USE_SQLITE = os.environ.get('USE_SQLITE', 'True').lower() == 'true'
+USE_SQLITE = os.environ.get(
+    'USE_SQLITE',
+    'True' if DEBUG and not os.environ.get('DATABASE_URL') else 'False',
+).lower() == 'true'
 
 if USE_SQLITE:
     DATABASES = {

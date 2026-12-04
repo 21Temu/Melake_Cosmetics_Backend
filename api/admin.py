@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.html import format_html
+from django.templatetags.static import static
 from .models import *
 
 # Customize admin site header and title
@@ -61,16 +62,32 @@ class ProductAdmin(admin.ModelAdmin):
     display_image.short_description = 'Image'
 
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ['order_number', 'product_image_thumbnail', 'payment_proof_thumbnail', 'user', 'product_name', 'amount', 'quantity', 'status', 'created_at']
+    list_display = [
+        'order_number', 'product_image_thumbnail', 'payment_proof_thumbnail',
+        'payment_method_display', 'bank_name_display', 'user', 'product_name',
+        'amount', 'quantity', 'status', 'created_at',
+    ]
     list_filter = ['status', 'created_at']
     search_fields = ['order_number', 'user__username', 'product_name', 'name', 'phone_number']
     list_editable = ['status']
-    readonly_fields = ['order_number', 'created_at']
+    readonly_fields = [
+        'order_number', 'payment_method_display', 'bank_name_display',
+        'created_at',
+    ]
     fields = [
         'order_number', 'user', 'product', 'product_name', 'name',
-        'amount', 'quantity', 'address', 'phone_number', 'payment_image',
+        'amount', 'quantity', 'address', 'phone_number', 'payment',
+        'payment_method_display', 'bank_name_display', 'payment_image',
         'status', 'cancellation_reason', 'created_at'
     ]
+
+    def payment_method_display(self, obj):
+        return obj.payment.get_payment_method_display() if obj.payment_id else 'Not recorded'
+    payment_method_display.short_description = 'Payment method'
+
+    def bank_name_display(self, obj):
+        return obj.payment.bank_name if obj.payment_id and obj.payment.bank_name else '—'
+    bank_name_display.short_description = 'Bank'
     
     # Product image thumbnail
     def product_image_thumbnail(self, obj):
@@ -91,6 +108,13 @@ class OrderAdmin(admin.ModelAdmin):
                 '<a href="{}" target="_blank"><img src="{}" width="50" height="50" style="border-radius: 8px; object-fit: cover; cursor: pointer;" /></a>',
                 obj.payment_image.url,
                 obj.payment_image.url
+            )
+        if obj.payment_id and obj.payment.payment_method == Payment.Method.CHAPA:
+            image_url = static('api/chapa-payment.svg')
+            return format_html(
+                '<a href="{}" target="_blank"><img src="{}" width="100" height="56" style="object-fit: contain;" /></a>',
+                image_url,
+                image_url,
             )
         return format_html(
                 '<div style="width:50px;height:50px;background:#f0f0f0;border-radius:8px;display:flex;align-items:center;justify-content:center;">💳</div>'
@@ -122,9 +146,13 @@ class OrderAdmin(admin.ModelAdmin):
         return qs.filter(user=request.user)
 
 class PaymentAdmin(admin.ModelAdmin):
-    list_display = ['payment_id', 'product_image_thumbnail', 'payment_proof_thumbnail', 'user', 'product_name', 'amount', 'quantity', 'status', 'created_at']
+    list_display = [
+        'payment_id', 'product_image_thumbnail', 'payment_proof_thumbnail',
+        'payment_method', 'bank_name', 'user', 'product_name', 'amount',
+        'quantity', 'status', 'created_at',
+    ]
     # Removed 'order_number_link' from list_display
-    list_filter = ['status', 'created_at']
+    list_filter = ['payment_method', 'status', 'created_at']
     search_fields = ['user__username', 'product_name', 'name', 'phone_number']
     list_editable = ['status']
     readonly_fields = ['payment_id', 'created_at']
@@ -157,6 +185,13 @@ class PaymentAdmin(admin.ModelAdmin):
                 '<a href="{}" target="_blank"><img src="{}" width="50" height="50" style="border-radius: 8px; object-fit: cover; cursor: pointer; border: 1px solid #ddd;" /></a>',
                 obj.payment_image.url,
                 obj.payment_image.url
+            )
+        if obj.payment_method == Payment.Method.CHAPA:
+            image_url = static('api/chapa-payment.svg')
+            return format_html(
+                '<a href="{}" target="_blank"><img src="{}" width="100" height="56" style="object-fit: contain;" /></a>',
+                image_url,
+                image_url,
             )
         return format_html(
             '<div style="width:50px;height:50px;background:#f0f0f0;border-radius:8px;display:flex;align-items:center;justify-content:center;">💳</div>'

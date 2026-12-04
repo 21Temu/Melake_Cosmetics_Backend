@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.templatetags.static import static
 from .models import *
 
 class UserSerializer(serializers.ModelSerializer):
@@ -141,9 +142,32 @@ class PaymentSerializer(serializers.ModelSerializer):
         read_only_fields = ['transaction_ref']
 
 class OrderSerializer(serializers.ModelSerializer):
+    payment_method = serializers.SerializerMethodField()
+    bank_name = serializers.SerializerMethodField()
+    payment_display_image = serializers.SerializerMethodField()
+
     class Meta:
         model = Order
         fields = '__all__'
+
+    def get_payment_method(self, obj):
+        if not obj.payment:
+            return ''
+        return obj.payment.payment_method
+
+    def get_bank_name(self, obj):
+        if not obj.payment:
+            return ''
+        return obj.payment.bank_name
+
+    def get_payment_display_image(self, obj):
+        if obj.payment and obj.payment.payment_method == Payment.Method.CHAPA:
+            return static('api/chapa-payment.svg')
+        if obj.payment_image:
+            return obj.payment_image.url
+        if obj.payment and obj.payment.payment_image:
+            return obj.payment.payment_image.url
+        return ''
 
     def validate(self, attrs):
         status_value = attrs.get('status', getattr(self.instance, 'status', ''))
