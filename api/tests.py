@@ -109,7 +109,7 @@ class AdminDashboardApiTests(APITestCase):
             'name': 'Customer One',
             'phone_number': '0912345678',
             'address': 'Test delivery address',
-        }, format='json')
+        }, format='json', HTTP_ORIGIN='https://melakeshop.vercel.app')
 
         self.assertEqual(response.status_code, 503)
         self.assertIn('CHASECK_TEST-', response.data['detail'])
@@ -486,7 +486,7 @@ class AdminDashboardApiTests(APITestCase):
             'name': 'Customer One',
             'phone_number': '0912345678',
             'address': 'Test delivery address',
-        }, format='json')
+        }, format='json', HTTP_ORIGIN='https://melakeshop.vercel.app')
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data['amount'], '50.00')
@@ -496,10 +496,22 @@ class AdminDashboardApiTests(APITestCase):
         self.assertEqual(mock_post.call_args.kwargs['json']['amount'], '50.00')
         self.assertEqual(
             mock_post.call_args.kwargs['json']['return_url'],
-            f"http://localhost:3000/checkout?payment=chapa&tx_ref={chapa_transaction.tx_ref}",
+            f"https://melakeshop.vercel.app/checkout?payment=chapa&tx_ref={chapa_transaction.tx_ref}",
         )
         self.assertTrue(
             mock_post.call_args.kwargs['headers']['Authorization'].startswith('Bearer CHASECK_TEST-')
+        )
+
+        response = self.client.post('/api/payments/chapa/initialize/', {
+            'name': 'Customer One',
+            'phone_number': '0912345678',
+            'address': 'Test delivery address',
+        }, format='json', HTTP_ORIGIN='http://localhost:3000')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            mock_post.call_args.kwargs['json']['return_url'],
+            f"http://localhost:3000/checkout?payment=chapa&tx_ref={response.data['tx_ref']}",
         )
 
     @override_settings(CHAPA_SECRET_KEY='CHAPA_TEST_PRIV_placeholder')

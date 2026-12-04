@@ -775,6 +775,16 @@ def _chapa_error_detail(chapa_response, response_status):
     return f'Chapa rejected the request (HTTP {response_status}).'
 
 
+def _chapa_return_url(request, tx_ref):
+    origin = request.headers.get('Origin', '').rstrip('/')
+    allowed_origins = {
+        allowed_origin.strip().rstrip('/')
+        for allowed_origin in settings.FRONTEND_ALLOWED_ORIGINS
+    }
+    frontend_url = origin if origin in allowed_origins else settings.FRONTEND_URL.rstrip('/')
+    return f'{frontend_url}/checkout?payment=chapa&tx_ref={tx_ref}'
+
+
 class ChapaPaymentInitializeView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -864,10 +874,7 @@ class ChapaPaymentInitializeView(APIView):
             'callback_url': settings.CHAPA_CALLBACK_URL or request.build_absolute_uri(
                 reverse('chapa-callback')
             ),
-            'return_url': (
-                f'{settings.FRONTEND_URL.rstrip("/")}/checkout'
-                f'?payment=chapa&tx_ref={chapa_transaction.tx_ref}'
-            ),
+            'return_url': _chapa_return_url(request, chapa_transaction.tx_ref),
             'customization': {
                 'title': 'Melake Mihiret',
                 'description': 'Cosmetics order',

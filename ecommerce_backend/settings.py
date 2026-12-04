@@ -137,7 +137,8 @@ CORS_ALLOWED_ORIGINS = os.environ.get(
     'http://127.0.0.1:3000,'
     'http://localhost:5173,'
     'http://127.0.0.1:5173,'
-    'https://melakeshop.vercel.app',
+    'https://melakeshop.vercel.app,'
+    'https://melake-shop.onrender.com',
 ).split(',')
 
 CORS_ALLOW_CREDENTIALS = True
@@ -153,11 +154,21 @@ else:
 # ========== CSRF TRUSTED ORIGINS - READ FROM ENVIRONMENT ==========
 CSRF_TRUSTED_ORIGINS = os.environ.get(
     'CSRF_TRUSTED_ORIGINS',
-    'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173',
+    'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,'
+    'http://127.0.0.1:5173,https://melakeshop.vercel.app,'
+    'https://melake-shop.onrender.com',
 ).split(',')
 # ========== END CSRF ==========
 
-FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
+FRONTEND_URL = os.environ.get(
+    'FRONTEND_URL',
+    'http://localhost:3000' if DEBUG else 'https://melakeshop.vercel.app',
+)
+FRONTEND_ALLOWED_ORIGINS = os.environ.get(
+    'FRONTEND_ALLOWED_ORIGINS',
+    'https://melakeshop.vercel.app,http://localhost:3000,'
+    'http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173',
+).split(',')
 CHAPA_SECRET_KEY = os.environ.get('CHAPA_SECRET_KEY', '')
 CHAPA_CALLBACK_URL = os.environ.get('CHAPA_CALLBACK_URL', '')
 GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
